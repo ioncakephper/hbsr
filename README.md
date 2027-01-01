@@ -18,6 +18,7 @@ Render Handlebars templates seamlessly from strings or files.
 - [Usage](#usage)
   - [With a string template](#with-a-string-template)
   - [With a template file](#with-a-template-file)
+  - [Reading a template asynchronously](#reading-a-template-asynchronously)
 - [Template options](#template-options)
 - [Contributing](#contributing)
   - [Reporting Bugs \& Requesting Features](#reporting-bugs--requesting-features)
@@ -86,6 +87,30 @@ let templateBasename = 'letter';
 let result = hbsr.render_template(templateBasename, data);
 console.log(result);
 ```
+
+### Reading a template asynchronously
+
+Use `render_template_async(basename, data, options)` to let Node.js handle
+other requests while it reads the file. It accepts the same arguments and
+defaults as `render_template` and returns a promise for the rendered string.
+Handlebars rendering itself stays synchronous.
+
+This example uses the same `templates/letter.hbs` file as above.
+
+```js
+const hbsr = require('hbsr');
+
+async function printLetter() {
+    const data = { firstName: "John", date: "Nov 26, 1962", author: "Jill" };
+    const result = await hbsr.render_template_async('letter', data);
+    console.log(result);
+}
+
+printLetter().catch(console.error);
+```
+
+The promise rejects if the arguments are invalid, the file cannot be read,
+or the template fails to render.
 
 ## Template options
 

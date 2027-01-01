@@ -73,6 +73,44 @@ function render_template(basename, data = {}, options = {}) {
 }
 
 /**
+ * Read a template without blocking on file I/O, then render it as a string.
+ *
+ * @param {string} basename - Template file basename (no extension).
+ * @param {object} [data={}] - The values to pass into the template.
+ * @param {TemplateSetting} [options={}] - The settings for the template.
+ * @returns {Promise<string>} The rendered template.
+ */
+async function render_template_async(basename, data = {}, options = {}) {
+  if (typeof basename !== "string" || basename.trim() === "") {
+    throw new Error("Invalid basename: must be a non-empty string");
+  }
+  if (typeof options !== "object" || options === null) {
+    throw new Error("Invalid options: must be an object");
+  }
+
+  const templateFilename = path.resolve(
+    options.template_path || module.exports.options.template_path,
+    basename +
+      (options.template_extension || module.exports.options.template_extension),
+  );
+
+  let templateContent;
+  try {
+    templateContent = await fs.promises.readFile(templateFilename, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      throw new Error(`Template file not found: ${templateFilename}`, {
+        cause: error,
+      });
+    }
+    throw new Error(`Error reading template file: ${error.message}`, {
+      cause: error,
+    });
+  }
+  return module.exports.render(templateContent, data, options);
+}
+
+/**
  * Error subclass for template rendering errors.
  *
  * @param {string} message - the error message
@@ -189,5 +227,6 @@ module.exports = {
         "template_extension": ".hbs"
     },
     render_template,
+    render_template_async,
     render,
 }

@@ -1,9 +1,12 @@
-const { render, render_template } = require("./index");
+const { render, render_template, render_template_async } = require("./index");
 const fs = require("fs");
 const path = require("path");
 
 // Mock the fs module to control file system interactions
-jest.mock("fs");
+jest.mock("fs", () => ({
+  readFileSync: jest.fn(),
+  promises: { readFile: jest.fn() },
+}));
 
 describe("render", () => {
   it("should render a simple template", () => {
@@ -149,5 +152,66 @@ describe("render_template", () => {
     expect(result).toBe("Hello from default, User!");
     const expectedPath = path.resolve("templates", basename + ".hbs");
     expect(fs.readFileSync).toHaveBeenCalledWith(expectedPath, "utf8");
+  });
+});
+
+describe("render_template_async", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("reads the default template asynchronously and renders it", async () => {
+    fs.promises.readFile.mockResolvedValueOnce("Hello, {{name}}!");
+
+    await expect(
+      render_template_async("letter", { name: "Ada" }),
+    ).resolves.toBe("Hello, Ada!");
+    expect(fs.promises.readFile).toHaveBeenCalledWith(
+      path.resolve("templates", "letter.hbs"),
+      "utf8",
+    );
+    expect(fs.readFileSync).not.toHaveBeenCalled();
+  });
+
+  it("uses custom paths and extensions", async () => {
+    const options = { template_path: "views", template_extension: ".html" };
+    fs.promises.readFile.mockResolvedValueOnce("{{greeting}}");
+
+    await expect(
+      render_template_async("home", { greeting: "Hello" }, options),
+    ).resolves.toBe("Hello");
+    expect(fs.promises.readFile).toHaveBeenCalledWith(
+      path.resolve("views", "home.html"),
+      "utf8",
+    );
+  });
+
+  it("rejects invalid arguments before reading a file", async () => {
+    await expect(render_template_async("  ")).rejects.toThrow(
+      "Invalid basename",
+    );
+    await expect(render_template_async("home", {}, null)).rejects.toThrow(
+      "Invalid options",
+    );
+    expect(fs.promises.readFile).not.toHaveBeenCalled();
+  });
+
+  it("identifies the missing template", async () => {
+    fs.promises.readFile.mockRejectedValueOnce({ code: "ENOENT" });
+    await expect(render_template_async("missing")).rejects.toThrow(
+      `Template file not found: ${path.resolve("templates", "missing.hbs")}`,
+    );
+  });
+
+  it("reports other read failures", async () => {
+    fs.promises.readFile.mockRejectedValueOnce(new Error("read failed"));
+    await expect(render_template_async("home")).rejects.toThrow(
+      "Error reading template file: read failed",
+    );
+  });
+
+  it("preserves rendering errors after the file has been read", async () => {
+    fs.promises.readFile.mockResolvedValueOnce("{{name}}");
+    await expect(render_template_async("home", null)).rejects.toMatchObject({
+      code: "INVALID_DATA",
+    });
   });
 });
